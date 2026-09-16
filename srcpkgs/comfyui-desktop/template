@@ -1,0 +1,56 @@
+# Template file for 'comfyui-desktop'
+
+pkgname=comfyui-desktop
+version=1.0.47
+revision=1
+archs="x86_64"
+hostmakedepends="squashfs-tools"
+python_version=ignore
+shlib_provides='$ORIGIN/../lib/libpython3.13.so.1.0'
+short_desc="Desktop application for ComfyUI"
+maintainer="Elektr0ni3561 <shokoladka3561@gmail.com>"
+license="AGPL-3.0-or-later"
+homepage="https://github.com/Comfy-Org/Comfy-Desktop"
+distfiles="https://dl.todesktop.com/241130tqe9q3y/versions/${version}/linux>comfyui-desktop-${version}.AppImage"
+checksum="2996ce50ff2efb13d7a3e137f4cb86c44c4ff61b39303b7966bcd7ec61097ee3"
+nopie=yes
+
+do_extract() {
+    mkdir -p ${wrksrc}
+    cp ${XBPS_SRCDISTDIR}/comfyui-desktop-${version}/comfyui-desktop-${version}.AppImage \
+        ${wrksrc}/comfyui-desktop.AppImage
+    chmod +x ${wrksrc}/comfyui-desktop.AppImage
+    cd ${wrksrc}
+    ./comfyui-desktop.AppImage --appimage-extract
+}
+
+do_install() {
+    rm -f \
+        squashfs-root/resources/app.asar.unpacked/node_modules/7zip-bin/linux/arm64/7za \
+        squashfs-root/resources/app.asar.unpacked/node_modules/7zip-bin/linux/arm/7za \
+        squashfs-root/resources/app.asar.unpacked/node_modules/7zip-bin/linux/ia32/7za
+
+    vmkdir usr/lib/comfyui-desktop
+    vcopy squashfs-root/* usr/lib/comfyui-desktop
+
+    # Electron sandbox must be setuid-root.
+    chmod 4755 ${DESTDIR}/usr/lib/comfyui-desktop/chrome-sandbox
+
+    vmkdir usr/bin
+    ln -sf /usr/lib/comfyui-desktop/comfyui-desktop-2 \
+        ${DESTDIR}/usr/bin/comfyui-desktop
+
+    # Install upstream desktop entry, changing AppImage-specific Exec.
+    vmkdir usr/share/applications
+    sed 's|^Exec=.*|Exec=comfyui-desktop --no-sandbox %U|' \
+        squashfs-root/comfyui-desktop-2.desktop \
+        > ${DESTDIR}/usr/share/applications/comfyui-desktop.desktop
+
+    # Install upstream icons.
+    if [ -d squashfs-root/usr/share/icons ]; then
+        vmkdir usr/share/icons
+        vcopy squashfs-root/usr/share/icons/* usr/share/icons
+    fi
+
+    rm -rf ${DESTDIR}/usr/lib/comfyui-desktop/usr
+}
