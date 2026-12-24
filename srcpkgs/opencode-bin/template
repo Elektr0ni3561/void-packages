@@ -1,0 +1,25 @@
+# Template file for 'opencode-bin'
+pkgname=opencode-bin
+version=2.6.7
+revision=1
+archs="x86_64"
+build_style=fetch
+depends="ripgrep"
+short_desc="AI coding agent for the terminal"
+maintainer="Elektr0ni3561 <shokoladka3561@gmail.com>"
+license="MIT"
+homepage="https://github.com/anomalyco/opencode"
+distfiles="
+ https://github.com/anomalyco/opencode/releases/download/v${version}/opencode-linux-x64.tar.gz
+ https://raw.githubusercontent.com/anomalyco/opencode/v${version}/LICENSE>LICENSE"
+checksum="
+ 528ca8f31e1260ac12e3a1898227637fec5254fd0286f0b56dbe740b8ba87217
+ 625f0f619133f89bbbb2abe37369613dfa1885eba1e50d02170deb62bb42cb6b"
+nopie=yes
+nostrip=yes
+
+do_install() {
+	bsdtar -xzf opencode-linux-x64.tar.gz
+	vbin opencode
+	vlicense LICENSE
+}
