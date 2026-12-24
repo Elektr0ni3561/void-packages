@@ -1,0 +1,62 @@
+# Template file for 'deckcraft'
+pkgname=deckcraft
+version=0.20.0
+revision=1
+create_wrksrc=yes
+build_wrksrc="deckcraft-${version}"
+build_style=cargo
+make_build_args="-p deckcraft -p deckcraft-cli --bins"
+make_check_args="-p deckcraft-cli --bin deckcraft-cli"
+hostmakedepends="pkg-config"
+makedepends="alsa-lib-devel"
+depends="libX11 libXcursor libXi libXrandr libxcb libxkbcommon
+ libxkbcommon-x11 libglvnd vulkan-loader wayland xdg-utils"
+short_desc="Presentation editor with a command-line interface"
+maintainer="Elektr0ni3561 <shokoladka3561@gmail.com>"
+license="MIT OR Apache-2.0"
+homepage="https://github.com/storytold/deckcraft"
+changelog="https://github.com/storytold/deckcraft/releases"
+_fonts_rev=37827adc41fd165f9a9234ac40f94dbad353aa69
+distfiles="https://github.com/storytold/deckcraft/archive/refs/tags/v${version}.tar.gz
+ https://github.com/storytold/craft-fonts/archive/${_fonts_rev}.tar.gz>craft-fonts-${_fonts_rev}.tar.gz"
+checksum="3eeca5e71c3ee75d050a4e6f9017921bcb59e1a643c775eabc7e33b3b54f2436
+ 64c213260ee643c99edb1300ff047a2a00b270d7efef4aa943fec78641fdfef0"
+
+pre_build() {
+	export CRAFT_FONTS_DIR="$PWD/../craft-fonts-${_fonts_rev}"
+	export CRAFT_FONTS_REQUIRED=1
+}
+
+pre_check() {
+	pre_build
+}
+
+do_install() {
+	local app_id=ai.storyteller.deckcraft
+	local fonts_dir="../craft-fonts-${_fonts_rev}"
+	local font_license font_dir
+
+	vbin "target/$RUST_TARGET/release/deckcraft"
+	vbin "target/$RUST_TARGET/release/deckcraft-cli"
+	vinstall "packaging/linux/$app_id.desktop" 644 usr/share/applications
+	vinstall "packaging/linux/$app_id.mime.xml" 644 usr/share/mime/packages \
+		"$app_id.xml"
+	sed -e "s/@VERSION@/$version/g" -e 's/@DATE@/2026-11-28/g' \
+		"packaging/linux/$app_id.metainfo.xml.in" > "$app_id.metainfo.xml"
+	vinstall "$app_id.metainfo.xml" 644 usr/share/metainfo
+	vmkdir usr/share/icons
+	vcopy assets/app-icon/hicolor usr/share/icons
+
+	vdoc docs/control-protocol.md
+	vdoc docs/mcp.md
+	vlicense LICENSE-MIT
+	vlicense LICENSE-APACHE
+	vlicense NOTICE
+	vlicense ATTRIBUTION.md
+	vcopy licenses/pdf-writer usr/share/licenses/deckcraft
+	vlicense "$fonts_dir/ATTRIBUTION.md" ATTRIBUTION-craft-fonts.md
+	for font_license in "$fonts_dir"/fonts/*/OFL.txt; do
+		font_dir=${font_license%/OFL.txt}
+		vlicense "$font_license" "OFL-${font_dir##*/}.txt"
+	done
+}
