@@ -1,0 +1,72 @@
+# Template file for 'happ-bin'
+
+pkgname=happ-bin
+version=4.2.1
+revision=1
+archs="x86_64"
+
+hostmakedepends="tar zstd"
+
+shlib_provides="libQt_6_PRIVATE_API.6.11.1"
+
+depends="
+	glibc
+	libgcc
+	libstdc++
+	openssl
+	dbus
+	glib
+	libxcb
+	libxkbcommon
+	libxkbcommon-x11
+	wayland
+"
+
+short_desc="Happ GUI client for xray-core with TUN/VPN"
+maintainer="Elektr0ni3561 <shokoladka3561@gmail.com>"
+license="Proprietary"
+homepage="https://happ.su"
+
+distfiles="https://github.com/Happ-proxy/happ-desktop/releases/download/${version}/Happ.linux.x64.pkg.tar.zst"
+checksum="2758ee07c6ae46f579eebc794aaefa1cd31c74a15e1044221b49d7b6a6d0340e"
+
+do_install() {
+	vmkdir opt/happ
+	vcopy opt/happ/* opt/happ/
+
+	vinstall usr/share/applications/Happ.desktop 0644 \
+		usr/share/applications
+
+	vinstall usr/share/icons/hicolor/256x256/apps/happ.png 0644 \
+		usr/share/icons/hicolor/256x256/apps
+
+	vinstall usr/share/mime/packages/happ-mime.xml 0644 \
+		usr/share/mime/packages
+
+	vmkdir usr/bin
+
+	ln -s /opt/happ/bin/Happ \
+		${DESTDIR}/usr/bin/happ
+
+	ln -s /opt/happ/bin/happ-diag \
+		${DESTDIR}/usr/bin/happ-diag
+
+	ln -s /opt/happ/bin/happ-tcping \
+		${DESTDIR}/usr/bin/happ-tcping
+
+	# runit service
+	vmkdir etc/sv/happd
+	vmkdir etc/sv/happd/log
+
+	cat > ${DESTDIR}/etc/sv/happd/run <<'EOF'
+#!/bin/sh
+exec /opt/happ/bin/happd
+EOF
+	chmod 0755 ${DESTDIR}/etc/sv/happd/run
+
+	cat > ${DESTDIR}/etc/sv/happd/log/run <<'EOF'
+#!/bin/sh
+exec svlogd /var/log/happd
+EOF
+	chmod 0755 ${DESTDIR}/etc/sv/happd/log/run
+}
