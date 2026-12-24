@@ -1,0 +1,66 @@
+# Template file for 'vectorcraft'
+pkgname=vectorcraft
+version=0.25.3
+revision=1
+create_wrksrc=yes
+build_wrksrc="vectorcraft-${version}"
+build_style=cargo
+make_build_args="-p vectorcraft -p vectorcraft-cli --bins"
+make_check_args="-p vectorcraft-cli --bin vectorcraft-cli"
+hostmakedepends="pkg-config"
+makedepends="fontconfig-devel"
+depends="libX11 libXcursor libXi libXrandr libxcb libxkbcommon
+ libxkbcommon-x11 libglvnd procps-ng vulkan-loader wayland xdg-utils"
+checkdepends="procps-ng"
+short_desc="Vector graphics editor with a command-line interface"
+maintainer="Elektr0ni3561 <shokoladka3561@gmail.com>"
+license="MIT OR Apache-2.0"
+homepage="https://github.com/storytold/vectorcraft"
+changelog="https://github.com/storytold/vectorcraft/releases"
+_fonts_rev=16bbfc3d451fad51971ca3f2a28c1e69e279b67c
+distfiles="https://github.com/storytold/vectorcraft/archive/refs/tags/v${version}.tar.gz
+ https://github.com/storytold/craft-fonts/archive/${_fonts_rev}.tar.gz>craft-fonts-${_fonts_rev}.tar.gz"
+checksum="deadcf72ba3dff6a95de5d9b84e5198df0ad9e678b304b0608a8db9cb386d066
+ 42d18bcd8c4c381ed3793dea5c05c865fdd041d0f8b430892c9d7593d254267d"
+
+pre_build() {
+	export CRAFT_FONTS_DIR="$PWD/../craft-fonts-${_fonts_rev}"
+	export CRAFT_FONTS_REQUIRED=1
+}
+
+pre_check() {
+	pre_build
+}
+
+do_install() {
+	local app_id=ai.storyteller.vectorcraft
+	local fonts_dir="../craft-fonts-${_fonts_rev}"
+	local font_license font_dir
+
+	vbin "target/$RUST_TARGET/release/vectorcraft"
+	vbin "target/$RUST_TARGET/release/vectorcraft-cli"
+	vinstall "packaging/linux/$app_id.desktop" 644 usr/share/applications
+	vinstall "packaging/linux/$app_id.mime.xml" 644 usr/share/mime/packages \
+		"$app_id.xml"
+	vinstall "packaging/linux/$app_id.thumbnailer" 644 usr/share/thumbnailers
+	sed -e "s/@VERSION@/$version/g" -e 's/@DATE@/2026-12-07/g' \
+		"packaging/linux/$app_id.metainfo.xml.in" > "$app_id.metainfo.xml"
+	vinstall "$app_id.metainfo.xml" 644 usr/share/metainfo
+	vmkdir usr/share/icons
+	vcopy assets/app-icon/hicolor usr/share/icons
+
+	vdoc docs/control-protocol.md
+	vdoc docs/mcp.md
+	vlicense LICENSE-MIT
+	vlicense LICENSE-APACHE
+	vlicense NOTICE
+	vlicense ATTRIBUTION.md
+	vcopy licenses usr/share/licenses/vectorcraft
+	vlicense assets/app-icon/LICENSE.txt LICENSE-app-icon.txt
+	vlicense assets/icons/LICENSE-lucide.txt
+	vlicense "$fonts_dir/ATTRIBUTION.md" ATTRIBUTION-craft-fonts.md
+	for font_license in "$fonts_dir"/fonts/*/OFL.txt; do
+		font_dir=${font_license%/OFL.txt}
+		vlicense "$font_license" "OFL-${font_dir##*/}.txt"
+	done
+}
