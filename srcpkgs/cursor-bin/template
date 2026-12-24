@@ -1,0 +1,128 @@
+# Template file for 'cursor-bin'
+pkgname=cursor-bin
+version=3.20.17
+revision=1
+archs="x86_64"
+nopie=yes
+short_desc="AI-powered code editor (prebuilt binary)"
+maintainer="Elektr0ni3561 <shokoladka3561@gmail.com>"
+license="custom:Cursor"
+homepage="https://www.cursor.com/"
+
+distfiles="https://downloads.cursor.com/production/0c32194e3fb5ffaced9fb36430b860ec301e1fc8/linux/x64/Cursor-3.20.17-x86_64.AppImage"
+checksum="13e8089c85251a102f79905adffb91dd298dd5862652599be63457e28dc31218"
+
+do_extract() {
+	local image
+
+	image="${XBPS_SRCDISTDIR}/${pkgname}-${version}/Cursor-3.20.17-x86_64.AppImage"
+
+	if [ ! -f "$image" ]; then
+		msg_error "Cursor AppImage not found: $image"
+		return 1
+	fi
+
+	# xbps-src downloads the AppImage without the executable bit.
+	chmod 755 "$image"
+
+	mkdir -p "${wrksrc}"
+	cd "${wrksrc}"
+
+	"$image" --appimage-extract
+
+	if [ ! -d squashfs-root ]; then
+		msg_error "AppImage extraction failed: squashfs-root not found"
+		return 1
+	fi
+
+	mv squashfs-root appdir
+}
+
+do_install() {
+	local appdir="${wrksrc}/appdir"
+
+	# Install the complete extracted AppImage payload.
+	vmkdir usr/lib/cursor
+	cp -a "${appdir}/." \
+		"${DESTDIR}/usr/lib/cursor/"
+
+	# The upstream AppImage contains its own updater as another
+	# AppImage. It is not needed in an XBPS package and is rejected
+	# by Void's PIE validation.
+	rm -f \
+		"${DESTDIR}/usr/lib/cursor/usr/share/cursor/resources/appimageupdatetool.AppImage"
+
+	# Remove upstream desktop files and icons because their paths
+	# point to the original AppImage layout.
+	rm -rf "${DESTDIR}/usr/lib/cursor/usr/share/applications"
+	rm -rf "${DESTDIR}/usr/lib/cursor/usr/share/pixmaps"
+
+	# Normal system command.
+	vmkdir usr/bin
+	cat > "${DESTDIR}/usr/bin/cursor" <<'EOF'
+#!/bin/sh
+exec /usr/lib/cursor/AppRun "$@"
+EOF
+	chmod 755 "${DESTDIR}/usr/bin/cursor"
+
+	# Main desktop entry.
+	vmkdir usr/share/applications
+
+	cat > "${DESTDIR}/usr/share/applications/cursor.desktop" <<'EOF'
+[Desktop Entry]
+Name=Cursor
+Comment=The AI Code Editor.
+GenericName=Text Editor
+Exec=cursor %F
+Icon=co.anysphere.cursor
+Type=Application
+StartupNotify=false
+StartupWMClass=Cursor
+Categories=TextEditor;Development;IDE;
+MimeType=application/x-cursor-workspace;
+Actions=new-empty-window;
+Keywords=cursor;
+
+[Desktop Action new-empty-window]
+Name=New Empty Window
+Name[cs]=Nové prázdné okno
+Name[de]=Neues leeres okno
+Name[es]=Nueva ventana vacía
+Name[fr]=Nouvelle fenêtre vide
+Name[it]=Nuova finestra vuota
+Name[ja]=新しい空のウィンドウ
+Name[ko]=새 빈 창
+Name[ru]=Новое пустое окно
+Name[zh_CN]=新建空窗口
+Name[zh_TW]=開新空視窗
+Exec=cursor --new-window %F
+Icon=co.anysphere.cursor
+EOF
+
+	# Cursor URL handler.
+	cat > "${DESTDIR}/usr/share/applications/cursor-url-handler.desktop" <<'EOF'
+[Desktop Entry]
+Name=Cursor - URL Handler
+Comment=The AI Code Editor.
+GenericName=Text Editor
+Exec=cursor --open-url %U
+Icon=co.anysphere.cursor
+Type=Application
+NoDisplay=true
+StartupNotify=true
+Categories=Utility;TextEditor;Development;IDE;
+MimeType=x-scheme-handler/cursor;
+Keywords=cursor;
+EOF
+
+	# Application icon.
+	vmkdir usr/share/pixmaps
+	cp "${appdir}/usr/share/pixmaps/co.anysphere.cursor.png" \
+		"${DESTDIR}/usr/share/pixmaps/co.anysphere.cursor.png"
+
+	# Chromium/Electron sandbox requires setuid.
+	if [ -f "${DESTDIR}/usr/lib/cursor/usr/share/cursor/chrome-sandbox" ]; then
+		chmod 4755 \
+			"${DESTDIR}/usr/lib/cursor/usr/share/cursor/chrome-sandbox"
+	fi
+}
