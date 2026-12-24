@@ -10,6 +10,7 @@
 !/.github
 !/.gitignore
 !/.mailmap
+!/AGENTS.md
 !/CONTRIBUTING.md
 !/COPYING
 !/Manual.md
