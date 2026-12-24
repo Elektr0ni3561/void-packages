@@ -1,0 +1,43 @@
+# Template file for 'gridcraft'
+pkgname=gridcraft
+version=0.20.0
+revision=1
+build_style=cargo
+make_build_args="-p gridcraft -p gridcraft-cli --bins"
+make_check_args="-p gridcraft-cli --bin gridcraft-cli"
+depends="libX11 libXcursor libXi libXrandr libxcb libxkbcommon
+ libxkbcommon-x11 libglvnd vulkan-loader wayland xdg-utils"
+short_desc="Spreadsheet editor with a command-line interface"
+maintainer="Elektr0ni3561 <shokoladka3561@gmail.com>"
+license="MIT OR Apache-2.0"
+homepage="https://github.com/storytold/gridcraft"
+changelog="https://github.com/storytold/gridcraft/releases"
+distfiles="https://github.com/storytold/gridcraft/archive/refs/tags/v${version}.tar.gz"
+checksum=5c1c5799716c3bd0ce7f4962329e7a750a1810fc2f60d0ee662960203d9b2b1a
+
+do_install() {
+	local app_id=ai.storyteller.gridcraft
+
+	vbin "target/$RUST_TARGET/release/gridcraft"
+	vbin "target/$RUST_TARGET/release/gridcraft-cli"
+
+	vinstall "packaging/linux/$app_id.desktop" 644 usr/share/applications
+	vinstall "packaging/linux/$app_id.mime.xml" 644 usr/share/mime/packages \
+		"$app_id.xml"
+	sed -e "s/@VERSION@/$version/g" -e 's/@DATE@/2026-11-29/g' \
+		"packaging/linux/$app_id.metainfo.xml.in" > "$app_id.metainfo.xml"
+	vinstall "$app_id.metainfo.xml" 644 usr/share/metainfo
+	vmkdir usr/share/icons
+	vcopy assets/app-icon/hicolor usr/share/icons
+
+	vdoc docs/cli.md
+	vdoc docs/control-protocol.md
+	vdoc docs/mcp.md
+	vdoc docs/ods-import.md
+	vdoc docs/xlsb-import.md
+	vlicense LICENSE-MIT
+	vlicense LICENSE-APACHE
+	vlicense NOTICE
+	vlicense ATTRIBUTION.md
+	vlicense assets/app-icon/LICENSE.txt LICENSE-app-icon.txt
+}
