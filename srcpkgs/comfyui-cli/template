@@ -1,0 +1,19 @@
+# Template file for 'comfyui-cli'
+pkgname=comfyui-cli
+version=1.23.0
+revision=1
+build_style=python3-pep517
+hostmakedepends="python3-setuptools python3-wheel"
+depends="python3"
+short_desc="CLI for installing and using ComfyUI"
+maintainer="Elektr0ni3561 <shokoladka3561@gmail.com>"
+license="GPL-3.0-only"
+homepage="https://github.com/Comfy-Org/comfy-cli"
+changelog="https://raw.githubusercontent.com/Comfy-Org/comfy-cli/main/CHANGELOG.md"
+distfiles="https://github.com/Comfy-Org/comfy-cli/archive/refs/tags/v${version}.tar.gz"
+checksum=21e7bd177da7fafdda30ee90becb32e93b4eb5f3b35100b12bad97a2261410c0
+make_check=no # tests require network, jsonschema and a pinned ruff
+
+post_install() {
+	rm ${DESTDIR}/usr/bin/comfy ${DESTDIR}/usr/bin/comfycli
+}
