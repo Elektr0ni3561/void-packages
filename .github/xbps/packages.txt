@@ -1,0 +1,5 @@
+# По одному имени каталога из srcpkgs на строку.
+# my-app
+# my-library
+happ-bin
+opencode-bin
