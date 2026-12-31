@@ -196,10 +196,12 @@ dashes in package names with underscores.
 - `xlint srcpkgs/<pkg>/template` (from the repository root). `xlint` and
   `xgensum` come from `xtools`; they are not vendored in this repository.
   Resolve every issue it reports.
-- Build for the native architecture, preferably with `-Q` for x86 to run
-  tests. Cross-build (`./xbps-src -a armv6l pkg <pkgname>`) when feasible.
-- New packages and updates should be runtime tested by installing and running
-  the package.
+- Use GitHub Actions for package builds. Locally, run static checks and
+  workflow helper tests by default. Merging existing application branches
+  or changing the CI package list does not require local compilation.
+- Only run local package builds, cross-builds or installation tests when
+  explicitly requested. If pushes are prohibited, report pending CI checks
+  and leave them for the next authorized run.
 - On SONAME bumps, run `common/scripts/lint-conflicts` and ensure
   `common/shlibs` and dependent revbumps are correct.
 - `./xbps-src update-check <pkgname>` should agree with the submitted
@@ -317,5 +319,6 @@ following `CONTRIBUTING.md`. Keep the fork's permanent branch history intact.
   - Removal: `<pkgname>: remove package` with the reason in the body
   - Other file: `<filename>: <reason>`
 - Each dependent revbump on a SONAME bump is its own commit.
-- If CI is skipped `[ci skip]` is used, expand local native and cross builds
-  to glibc/musl, 64-bit and 32-bit, and report results in the pull request.
+- For upstream `[ci skip]` submissions, confirm authorization for local
+  native and cross-builds covering glibc/musl and 64-bit and 32-bit targets.
+  Report results in the pull request.
