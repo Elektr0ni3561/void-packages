@@ -1,7 +1,7 @@
 # Agent guide for void-packages
 
 This fork adds application packages and a signed x86_64 glibc repository on
-GitHub Pages to the Void Linux XBPS source package collection. Each
+GitHub Releases to the Void Linux XBPS source package collection. Each
 source package is a Bash script called `template` placed in
 `srcpkgs/<pkgname>/`, plus optional support files: `patches/`, `files/`,
 `update`, `INSTALL`, `REMOVE`, and `*.INSTALL`/`*.REMOVE` scripts for
@@ -320,7 +320,10 @@ and `-r actions` for a fresh binary bootstrap and package build.
   its complete Git tree, shared build inputs and potential dependencies
   outside the list. A change to another listed application alone leaves
   independent applications reusable. A run-specific suffix lets forced
-  rebuilds supersede immutable entries. Restore only within the same prefix.
+  rebuilds supersede immutable entries. Publication-only changes do not
+  invalidate builds. During migration, `previous_cache()` can reuse the
+  exact prefixes from run `52999390711` while its commit is in the shallow
+  history and package sources, build scripts and base image are unchanged.
 - Docker layers use BuildKit's `gha` backend and a monthly refresh argument.
   `VOID_IMAGE` uses a floating tag; pin a reviewed digest when required.
   Remote mirror changes alone do not change a binary key. Force a rebuild
@@ -333,21 +336,27 @@ and `-r actions` for a fresh binary bootstrap and package build.
 
 ### Signing and deployment
 
-`collect` compares the downloaded artifacts against the manifest and checks
-the Pages size budget. A separate `sign` runner has no checkout and receives
+`collect` compares the downloaded artifacts against the manifest. Each
+release asset must be smaller than 2 GiB. A separate `sign` runner has no
+checkout and receives
 `XBPS_PRIVATE_KEY` only from the `xbps-signing` environment. Keep the
 dedicated unencrypted RSA PEM key backed up offline. Never print it, include
 it in Git, use a personal SSH key or expose it to build jobs. The signing
 container receives the key on stdin with networking disabled. It creates
 the index, checks for staged data, signs the index and packages, and the job
-generates `SHA256SUMS` and a landing page. Keep the signed site below 1 GB.
+generates `SHA256SUMS` and checks each `.xbps.sig2` signature file exists.
 
-Protect `master` and restrict both `xbps-signing` and `github-pages` to that
-branch. Use trusted templates on disposable runners: the build container
-requires `SYS_ADMIN` and relaxed seccomp/AppArmor profiles. Select GitHub
-Actions as the Pages source. `deploy` checks the current branch head before
-replacing the site. Failed builds or signing leave the previous publication
-in place. Removed packages disappear on the next successful publication.
+Protect `master` and restrict `xbps-signing` and the existing deployment
+environment `github-pages` to that branch. Keep the environment name to
+preserve its protection rules. Use trusted templates on disposable runners:
+the build container requires `SYS_ADMIN` and relaxed seccomp/AppArmor profiles.
+
+`deploy` uses `contents: write` to create a draft named by tag
+`xbps-<run-id>-<attempt>` containing the entire signed repository. It checks
+the uploaded names and sizes and rechecks the branch head before marking
+the release latest. Failed or superseded runs can leave unpublished drafts.
+Keep `local-builds` private and reserve the latest release for XBPS. Previous
+releases remain available by tag. The old Pages site no longer updates.
 
 ### Validation and troubleshooting
 
@@ -362,10 +371,11 @@ in place. Removed packages disappear on the next successful publication.
   bootstrap errors. Use a manual clean build to investigate stale caches.
 - Verify the signing fingerprint from the signing job through a trusted
   channel before accepting it during `xbps-install -S`. Configure clients
-  with `repository=https://OWNER.github.io/FORK` in an `/etc/xbps.d/` file
-  or use the actual deployment URL. Inspect `xbps-query -L` and
+  with `repository=https://github.com/OWNER/FORK/releases/latest/download`
+  in an `/etc/xbps.d/` file, replacing the former Pages URL after the first
+  successful release. Inspect `xbps-query -L` and
   `xbps-query -R -p repository <pkgname>` for repository precedence.
-  Allow Pages caches to expire before retrying an index mismatch. Never
+  Resync the index if a release changed during installation. Never
   bypass signature verification.
 
 ## Upstream contributions

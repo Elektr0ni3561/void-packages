@@ -85,6 +85,26 @@ class RepositoryTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(list((self.root / "out").iterdir())), 2)
 
+    def test_release_size_is_per_asset(self):
+        for item in self.plan():
+            path = self.root / "artifacts" / ("unsigned-" + item["name"]) / item["file"]
+            path.parent.mkdir(parents=True)
+            with path.open("wb") as stream:
+                stream.truncate(600 * 2**20)
+        result = self.invoke("collect")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("1200.0 MiB", result.stdout)
+
+    def test_oversized_asset(self):
+        for item in self.plan():
+            path = self.root / "artifacts" / ("unsigned-" + item["name"]) / item["file"]
+            path.parent.mkdir(parents=True)
+            with path.open("wb") as stream:
+                stream.truncate(2**31)
+        result = self.invoke("collect")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("2 GiB", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()

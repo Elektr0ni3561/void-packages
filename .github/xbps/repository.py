@@ -35,14 +35,31 @@ def git(*args):
     return subprocess.check_output(["git", *args])
 
 
-def build_inputs(files):
+def build_inputs(files, *, legacy=None):
     # Each listed application builds independently. Conservatively invalidate
     # all applications if a potential dependency outside the list changes.
-    shared = hashlib.sha256(git("ls-tree", "HEAD", "common", "etc", "xbps-src"))
+    paths = ["common", "etc", "xbps-src"]
+    if legacy:
+        paths.extend([".github/xbps", ".github/workflows/void-repo.yml"])
+    shared = hashlib.sha256(git("ls-tree", legacy or "HEAD", *paths))
     for entry in git("ls-tree", "HEAD:srcpkgs").splitlines():
         if entry.split(b"\t", 1)[1].decode() not in files:
             shared.update(entry)
     return shared
+
+
+def previous_cache(files):
+    # The last Pages build cached its binaries before collect failed. Only
+    # migrate that trusted run while its commit is in the shallow checkout.
+    ref = "1e1e75931d99fccf3fd5c113f9aba5309a457057"
+    if os.getenv("VOID_IMAGE") != "ghcr.io/void-linux/void-glibc-full:latest":
+        return None
+    if ref not in git("rev-list", "--max-count=8", "HEAD").decode().splitlines():
+        return None
+    if git("diff", "--name-only", ref, "HEAD", "--", "common", "etc", "xbps-src",
+           "srcpkgs", ".github/xbps/build.sh", ".github/xbps/Dockerfile"):
+        return None
+    return build_inputs(files, legacy=ref)
 
 
 def plan(files):
@@ -51,16 +68,25 @@ def plan(files):
         raise SystemExit(f"Unknown package: {selected}")
     publish = os.getenv("PUBLISH") == "true"
     shared = build_inputs(files)
-    shared.update(git("ls-tree", "HEAD", ".github/xbps", ".github/workflows/void-repo.yml"))
+    shared.update(git("ls-tree", "HEAD", ".github/xbps/build.sh", ".github/xbps/Dockerfile",
+                      ".github/xbps/allowed_signers"))
+    shared.update(os.getenv("VOID_IMAGE", "").encode())
+    previous = previous_cache(files)
     matrix = []
     for name, filename in files.items():
         if selected and name != selected and not publish:
             continue
         digest = shared.copy()
-        digest.update(git("rev-parse", f"HEAD:srcpkgs/{name}"))
+        tree = git("rev-parse", f"HEAD:srcpkgs/{name}")
+        digest.update(tree)
+        legacy = ""
+        if previous:
+            old = previous.copy()
+            old.update(tree)
+            legacy = f"xbps-x86_64-202612-{name}-{old.hexdigest()}-52999390711-"
         template = Path("srcpkgs", name, "template").read_text()
         matrix.append({
-            "name": name, "file": filename, "hash": digest.hexdigest(),
+            "name": name, "file": filename, "hash": digest.hexdigest(), "legacy": legacy,
             "group": "cargo" if "build_style=cargo" in template else "base",
             "rebuild": selected == name or os.getenv("FORCE") == "true",
         })
@@ -81,12 +107,12 @@ def collect(files):
         size = path.stat().st_size
         if path.is_symlink() or not path.is_file() or not size:
             raise SystemExit(f"Invalid artifact: {path}")
+        if size >= 2**31:
+            raise SystemExit(f"GitHub release assets must be smaller than 2 GiB: {path}")
         total += size
         print(f"- `{path.name}`: {size / 2**20:.1f} MiB")
         path.rename(output / path.name)
     print(f"\nTotal: {total / 2**20:.1f} MiB")
-    if total >= 1_000_000_000:
-        raise SystemExit("Packages exceed the GitHub Pages size limit")
 
 
 if __name__ == "__main__":

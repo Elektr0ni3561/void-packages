@@ -50,7 +50,7 @@ def identity(name, filename, shared):
 
 
 def inspect_package(path, name, filename):
-    if path.is_symlink() or not 0 < path.stat().st_size < 1_000_000_000:
+    if path.is_symlink() or not 0 < path.stat().st_size < 2**31:
         raise ValueError(f"Invalid file or size: {path}")
     raw = subprocess.check_output(["tar", "-xOf", path, "--occurrence=1", "./props.plist"])
     try:
@@ -226,7 +226,7 @@ def stage(draft, files, matrix, destination):
             continue
         try:
             binary = draft.assets[manifest["name"].removesuffix(".json") + ".xbps"]
-            if not 0 < binary["size"] < 1_000_000_000:
+            if not 0 < binary["size"] < 2**31:
                 raise ValueError("Invalid asset size")
             with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
                 path = Path(tmp) / filename

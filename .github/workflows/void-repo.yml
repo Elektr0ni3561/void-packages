@@ -49,6 +49,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          fetch-depth: 8
       - run: python3 .github/xbps/test_repository.py
       - run: python3 .github/xbps/test_local_builds.py
       - id: plan
@@ -123,7 +124,9 @@ jobs:
         with:
           path: out/${{ matrix.file }}
           key: ${{ env.PREFIX }}latest
-          restore-keys: ${{ env.PREFIX }}
+          restore-keys: |
+            ${{ env.PREFIX }}
+            ${{ matrix.legacy }}
       - uses: actions/checkout@v6
         if: env.LOCAL == 'no' && !steps.binary.outputs.cache-matched-key
         with:
@@ -168,7 +171,7 @@ jobs:
             --security-opt apparmor=unconfined \
             -v "$GITHUB_WORKSPACE:/work" void-builder bash .github/xbps/build.sh "$PACKAGE" "$FILE"
       - uses: actions/cache/save@v5
-        if: '!steps.binary.outputs.cache-matched-key'
+        if: '!startsWith(steps.binary.outputs.cache-matched-key, env.PREFIX)'
         with:
           path: out/${{ matrix.file }}
           key: ${{ env.PREFIX }}${{ github.run_id }}-${{ github.run_attempt }}
@@ -246,39 +249,62 @@ jobs:
             ' sh "$GITHUB_REPOSITORY"
           cd public
           sha256sum -- *.xbps > SHA256SUMS
-          printf '<!doctype html><title>Void XBPS</title><h1>Void Linux x86_64</h1><p>Commit %s</p><a href="SHA256SUMS">Package list and SHA256</a>\n' "$GITHUB_SHA" > index.html
-          test "$(du -sb . | cut -f1)" -lt 1000000000
-      - uses: actions/upload-pages-artifact@v4
+          for file in *.xbps; do test -s "$file.sig2"; done
+      - uses: actions/upload-artifact@v7
         with:
-          path: public
+          name: signed-xbps
+          path: public/*
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
 
   deploy:
     needs: sign
     outputs:
-      published: ${{ steps.current.outputs.publish }}
+      published: ${{ steps.release.outputs.published }}
     runs-on: ubuntu-24.04
     permissions:
-      pages: write
-      contents: read
-      id-token: write
+      contents: write
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.release.outputs.url }}
     concurrency:
-      group: void-pages
+      group: void-releases
       cancel-in-progress: false
     steps:
-      - name: Check that the commit is still current
-        id: current
+      - uses: actions/download-artifact@v8
+        with:
+          name: signed-xbps
+          path: public
+      - name: Publish the complete signed repository as a GitHub Release
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          head=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)
-          if [[ "$head" == "$GITHUB_SHA" ]]; then echo "publish=yes" >> "$GITHUB_OUTPUT"; fi
-      - name: Publish
-        if: steps.current.outputs.publish == 'yes'
-        id: deployment
-        uses: actions/deploy-pages@v4
+          set -euo pipefail
+          current() {
+            local head
+            head=$(gh api "repos/$GH_REPO/commits/$GITHUB_REF_NAME" --jq .sha) || exit 1
+            [[ "$head" == "$GITHUB_SHA" ]]
+          }
+          current || exit 0
+          cd public
+          sha256sum -c SHA256SUMS
+          test -s x86_64-repodata
+          tag="xbps-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          repo="$GITHUB_SERVER_URL/$GH_REPO/releases/latest/download"
+          gh release create "$tag" --target "$GITHUB_SHA" --draft \
+            --title "Void Linux x86_64 ($GITHUB_SHA)" \
+            --notes "XBPS configuration: \`repository=$repo\`" ./*
+          gh release view "$tag" --json assets --jq '.assets[] | [.name, .size] | @tsv' > ../assets
+          find . -maxdepth 1 -type f -printf '%f\t%s\n' > ../expected
+          diff -u <(sort ../expected) <(sort ../assets)
+          current || exit 0
+          gh release edit "$tag" --draft=false --latest
+          echo 'published=yes' >> "$GITHUB_OUTPUT"
+          echo "url=$GITHUB_SERVER_URL/$GH_REPO/releases/tag/$tag" >> "$GITHUB_OUTPUT"
+          echo "XBPS: \`repository=$repo\`" >> "$GITHUB_STEP_SUMMARY"
 
   cleanup:
     needs: [imports, deploy]
