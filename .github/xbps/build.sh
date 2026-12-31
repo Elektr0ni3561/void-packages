@@ -15,8 +15,7 @@ done <.github/xbps/packages.txt
 	exit 1
 }
 
-export XBPS_CHROOT_CMD=ethereal
-export XBPS_ALLOW_CHROOT_BREAKOUT=yes
+export XBPS_CHROOT_CMD=uunshare
 
 ./xbps-src binary-bootstrap
 for name in "${packages[@]}"; do

@@ -34,9 +34,9 @@ jobs:
           DOCKER
       - name: Build packages as an unprivileged user
         run: |
-          docker run --rm --security-opt seccomp=unconfined \
-            --security-opt apparmor=unconfined \
-            -v "$GITHUB_WORKSPACE:/work" void-builder bash .github/xbps/build.sh
+          docker run --rm --privileged \
+            -v "$GITHUB_WORKSPACE:/work" \
+            void-builder bash .github/xbps/build.sh
       - uses: actions/upload-artifact@v7
         with:
           name: unsigned-xbps
