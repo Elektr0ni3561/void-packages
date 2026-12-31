@@ -202,6 +202,9 @@ dashes in package names with underscores.
 - Only run local package builds, cross-builds or installation tests when
   explicitly requested. If pushes are prohibited, report pending CI checks
   and leave them for the next authorized run.
+- When a developer has already tested a local binary, use `xbps-upload`
+  with their authorization. Never compile a package just to populate CI
+  caches. Uploading binaries and deleting release assets require permission.
 - On SONAME bumps, run `common/scripts/lint-conflicts` and ensure
   `common/shlibs` and dependent revbumps are correct.
 - `./xbps-src update-check <pkgname>` should agree with the submitted
@@ -247,6 +250,63 @@ excluded. Extend selection, dependency ordering and artifact validation
 before adding packages that require other local outputs. Review redistribution
 terms for every package; restricted builds are disabled by default.
 
+### Importing tested local packages
+
+Use Python 3.11+, GNU tar with zstd, Git and OpenSSH with `ssh-keygen -Y`.
+For GitHub API access use `gh auth login` or supply `GH_TOKEN` through a
+secret manager (fine-grained token for this fork with Contents: write).
+The utility derives the GitHub repository from `origin`; check it before
+uploading. `GITHUB_REPOSITORY=OWNER/REPO` overrides that selection.
+
+1. On a trusted infrastructure branch, run `./xbps-upload --init-key`
+   once. Choose a passphrase. Keep `~/.config/xbps-upload/ed25519`
+   private and backed up. `XBPS_UPLOAD_KEY` can select an alternate path
+   outside the checkout. Use a dedicated key separate from SSH login and
+   XBPS repository signing keys.
+2. Verify the public fingerprint with `ssh-keygen -lf
+   ~/.config/xbps-upload/ed25519.pub`. Review and commit the public entry
+   in `.github/xbps/allowed_signers`. Protect changes to this file: every
+   listed signer can supply binaries that the repository will sign.
+   Merge the entry into `master` before or alongside the first import.
+   Remove a compromised signer immediately and force a trusted rebuild.
+3. Sync the application branch with `master` to obtain the helper and
+   current build inputs. After testing, commit the package files and run
+   `./xbps-upload --dry-run vectorcraft` followed by
+   `./xbps-upload vectorcraft` before switching branches or merging.
+   Uploading alone does not push, dispatch the workflow or publish a site.
+4. Merge normally. For a manual import leave `package` blank and
+   `force_rebuild` off. Both a selected package and a forced rebuild bypass
+   imports for the affected jobs. The monthly rebuild bypasses all imports.
+
+Multiple names are accepted. `--all` skips missing, ambiguous or stale
+packages. `--directory PATH` narrows the recursive search from
+`hostdir/binpkgs` to one repository. `--list` lists draft assets;
+`--delete NAME` removes all uploads for that application. The explicit
+`--build NAME` mode runs `xlint` and `xbps-src -Q -G -f -r upload pkg`
+before uploading. Prefer the normal upload command for existing binaries.
+
+The signer attests that the exact binary was built from the committed
+inputs with compatible x86_64 glibc settings. XBPS metadata and file times
+alone cannot prove this. A checkout can make source files appear newer
+than a valid binary. Check the original build directory before proceeding.
+Review local `etc/conf`, custom flags and the toolchain: local overrides
+and remote mirror state are outside the Git fingerprint.
+
+`imports` reads the `local-builds` draft with a dedicated write-capable
+job. It verifies the SSH signature, repository, age, package Git tree,
+shared inputs, version, revision, architecture, size, SHA-256 and embedded
+XBPS properties. The source commit is recorded for auditing; a merge can
+change its ID without changing the package. Until a signer is enrolled,
+or if an upload fails verification, CI uses the normal cache/build path.
+The read-only matrix prefers verified uploads, then binary cache hits,
+then builds. Imported binaries enter the same cache as server builds.
+The job summary reports `local`, `cached` or `built`.
+
+Keep the draft unpublished. After successful deployment, `cleanup` removes
+only the imported asset IDs, preserving newer uploads. Failed or test-only
+runs leave assets available for retry. A daily cleanup at 02:47 UTC removes
+uploads at least 14 days old without building or publishing packages.
+
 ### Build environment and caches
 
 `prepare` tests `.github/xbps/repository.py` and generates a matrix from
@@ -291,7 +351,8 @@ in place. Removed packages disappear on the next successful publication.
 
 ### Validation and troubleshooting
 
-- Run `python3 .github/xbps/test_repository.py`, `actionlint
+- Run `python3 .github/xbps/test_repository.py`,
+  `python3 .github/xbps/test_local_builds.py`, `shellcheck xbps-upload`, `actionlint
   .github/workflows/void-repo.yml`, `hadolint .github/xbps/Dockerfile`,
   `bash -n .github/xbps/build.sh` and `shellcheck .github/xbps/build.sh`.
   `python3 .github/xbps/repository.py plan` reads Git objects from `HEAD`;
