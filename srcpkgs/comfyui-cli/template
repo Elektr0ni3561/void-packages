@@ -1,19 +1,37 @@
 # Template file for 'comfyui-cli'
 pkgname=comfyui-cli
 version=1.23.0
-revision=1
+revision=2
+build_wrksrc="comfy-cli-${version}"
 build_style=python3-pep517
 hostmakedepends="python3-setuptools python3-wheel"
-depends="python3"
+depends="b3sum cookiecutter ffmpeg git python3-certifi python3-charset-normalizer
+ python3-click python3-GitPython python3-httpx python3-packaging
+ python3-pathspec python3-prompt_toolkit python3-psutil python3-yaml
+ python3-requests python3-rich
+ python3-semver python3-tomlkit python3-typer python3-typing_extensions
+ python3-websocket-client ruff uv"
 short_desc="CLI for installing and using ComfyUI"
 maintainer="Elektr0ni3561 <shokoladka3561@gmail.com>"
-license="GPL-3.0-only"
+license="GPL-3.0-only AND MIT"
 homepage="https://github.com/Comfy-Org/comfy-cli"
 changelog="https://raw.githubusercontent.com/Comfy-Org/comfy-cli/main/CHANGELOG.md"
-distfiles="https://github.com/Comfy-Org/comfy-cli/archive/refs/tags/v${version}.tar.gz"
-checksum=21e7bd177da7fafdda30ee90becb32e93b4eb5f3b35100b12bad97a2261410c0
+distfiles="https://github.com/Comfy-Org/comfy-cli/archive/refs/tags/v${version}.tar.gz
+ ${PYPI_SITE}/q/questionary/questionary-2.1.1.tar.gz"
+checksum="21e7bd177da7fafdda30ee90becb32e93b4eb5f3b35100b12bad97a2261410c0
+ 3d7e980292bb0107abaa79c68dd3eee3c561b83a0f89ae482860b181c8bd412d"
 make_check=no # tests require network, jsonschema and a pinned ruff
+
+pre_build() {
+	vsed -i "s/^version = \"0.0.0\"/version = \"$version\"/" pyproject.toml
+}
 
 post_install() {
 	rm ${DESTDIR}/usr/bin/comfy ${DESTDIR}/usr/bin/comfycli
+	vmkdir usr/lib/comfyui-cli
+	vcopy ../questionary-2.1.1/questionary usr/lib/comfyui-cli
+	vlicense ../questionary-2.1.1/LICENSE LICENSE-questionary
+	vlicense ../questionary-2.1.1/NOTICE NOTICE-questionary
+	vsed -i '/^import sys$/a sys.path.insert(0, "/usr/lib/comfyui-cli")' \
+		"${DESTDIR}/usr/bin/comfy-cli"
 }
