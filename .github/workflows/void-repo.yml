@@ -27,16 +27,19 @@ jobs:
           ARG BUILDER_UID
           RUN xbps-install -Sy xbps && xbps-install -yu && \
               xbps-install -y bash git curl shadow util-linux tar && \
-              useradd -m -u "$BUILDER_UID" -s /bin/bash builder
+              (grep -q '^xbuilder:' /etc/group || groupadd -r xbuilder) && \
+              useradd -m -G xbuilder -u "$BUILDER_UID" -s /bin/bash builder && \
+              helper="$(command -v xbps-uchroot)" && \
+              chown root:xbuilder "$helper" && chmod 4750 "$helper"
           USER builder
           ENV HOME=/home/builder
           WORKDIR /work
           DOCKER
-      - name: Build packages as an unprivileged user
+      - name: Build packages with xbps-uchroot
         run: |
-          docker run --rm --privileged \
-            -v "$GITHUB_WORKSPACE:/work" \
-            void-builder bash .github/xbps/build.sh
+          docker run --rm --cap-add=SYS_ADMIN --security-opt seccomp=unconfined \
+            --security-opt apparmor=unconfined \
+            -v "$GITHUB_WORKSPACE:/work" void-builder bash .github/xbps/build.sh
       - uses: actions/upload-artifact@v7
         with:
           name: unsigned-xbps
