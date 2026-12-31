@@ -2,7 +2,7 @@
 
 pkgname=happ-bin
 version=4.2.1
-revision=1
+revision=2
 archs="x86_64"
 
 hostmakedepends="tar zstd"
@@ -24,13 +24,17 @@ depends="
 
 short_desc="Happ GUI client for xray-core with TUN/VPN"
 maintainer="Elektr0ni3561 <shokoladka3561@gmail.com>"
-license="Proprietary"
+license="custom:Proprietary"
 homepage="https://happ.su"
 
-distfiles="https://github.com/Happ-proxy/happ-desktop/releases/download/${version}/Happ.linux.x64.pkg.tar.zst"
-checksum="2758ee07c6ae46f579eebc794aaefa1cd31c74a15e1044221b49d7b6a6d0340e"
+distfiles="https://github.com/Happ-proxy/happ-desktop/releases/download/${version}/Happ.linux.x64.pkg.tar.zst
+ ${homepage}/main/terms-of-services>Terms.html"
+skip_extraction="Terms.html"
+checksum="2758ee07c6ae46f579eebc794aaefa1cd31c74a15e1044221b49d7b6a6d0340e
+ 9b0561872566aadecc71d2e3d63ff4d3b64bfafc85ee17b0561d2181d62a07da"
 
 do_install() {
+	vlicense "${XBPS_SRCDISTDIR}/${pkgname}-${version}/Terms.html"
 	vmkdir opt/happ
 	vcopy opt/happ/* opt/happ/
 
