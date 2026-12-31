@@ -11,6 +11,7 @@ on:
       - 'srcpkgs/**'
   schedule:
     - cron: '17 3 1 * *'
+    - cron: '47 2 * * *'
   workflow_dispatch:
     inputs:
       package:
@@ -28,7 +29,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: void-repo-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && !inputs.publish && 'test' || 'publish' }}
+  group: void-repo-${{ github.ref }}-${{ github.event.schedule == '47 2 * * *' && 'cleanup' || github.event_name == 'workflow_dispatch' && !inputs.publish && 'test' || 'publish' }}
   cancel-in-progress: true
 
 env:
@@ -36,7 +37,7 @@ env:
 
 jobs:
   prepare:
-    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: github.event.schedule != '47 2 * * *' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -49,6 +50,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python3 .github/xbps/test_repository.py
+      - run: python3 .github/xbps/test_local_builds.py
       - id: plan
         env:
           PACKAGE: ${{ inputs.package }}
@@ -61,8 +63,34 @@ jobs:
             echo "publish=$PUBLISH"
           } >> "$GITHUB_OUTPUT"
 
-  build:
+  imports:
     needs: prepare
+    runs-on: ubuntu-24.04
+    permissions:
+      # Only push-capable identities can see draft releases.
+      contents: write
+    outputs:
+      packages: ${{ steps.stage.outputs.imports }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - id: stage
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MATRIX: ${{ needs.prepare.outputs.matrix }}
+        run: python3 .github/xbps/local_builds.py imports
+      - uses: actions/upload-artifact@v7
+        if: steps.stage.outputs.imports != '{}'
+        with:
+          name: verified-local
+          path: verified/*.xbps
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error
+
+  build:
+    needs: [prepare, imports]
     strategy:
       fail-fast: false
       max-parallel: 3
@@ -72,30 +100,41 @@ jobs:
       PREFIX: xbps-x86_64-${{ needs.prepare.outputs.epoch }}-${{ matrix.name }}-${{ matrix.hash }}-
       PACKAGE: ${{ matrix.name }}
       FILE: ${{ matrix.file }}
+      LOCAL: ${{ fromJSON(needs.imports.outputs.packages)[matrix.name] && 'yes' || 'no' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
       - id: start
         run: echo "time=$(date +%s)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v8
+        if: env.LOCAL == 'yes'
+        with:
+          name: verified-local
+          path: verified
+      - name: Use verified local build
+        if: env.LOCAL == 'yes'
+        run: |
+          mkdir out
+          mv "verified/$FILE" out/
       - id: binary
-        if: '!matrix.rebuild'
+        if: env.LOCAL == 'no' && !matrix.rebuild
         uses: actions/cache/restore@v5
         with:
           path: out/${{ matrix.file }}
           key: ${{ env.PREFIX }}latest
           restore-keys: ${{ env.PREFIX }}
       - uses: actions/checkout@v6
-        if: '!steps.binary.outputs.cache-matched-key'
+        if: env.LOCAL == 'no' && !steps.binary.outputs.cache-matched-key
         with:
           persist-credentials: false
       - uses: docker/setup-buildx-action@v3
-        if: '!steps.binary.outputs.cache-matched-key'
+        if: env.LOCAL == 'no' && !steps.binary.outputs.cache-matched-key
       - id: builder
-        if: '!steps.binary.outputs.cache-matched-key'
+        if: env.LOCAL == 'no' && !steps.binary.outputs.cache-matched-key
         run: echo "uid=$(id -u)" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
-        if: '!steps.binary.outputs.cache-matched-key'
+        if: steps.builder.outputs.uid
         with:
           context: .github/xbps
           tags: void-builder:latest
@@ -109,12 +148,12 @@ jobs:
           cache-from: type=gha,scope=void-builder
           cache-to: type=gha,scope=void-builder,mode=max,ignore-error=true
       - uses: actions/cache@v5
-        if: '!steps.binary.outputs.cache-matched-key && !inputs.force_rebuild'
+        if: steps.builder.outputs.uid && !inputs.force_rebuild
         with:
           path: hostdir/sources
           key: sources-${{ matrix.name }}-${{ hashFiles(format('srcpkgs/{0}/template', matrix.name)) }}
       - uses: actions/cache@v5
-        if: '!steps.binary.outputs.cache-matched-key && !inputs.force_rebuild'
+        if: steps.builder.outputs.uid && !inputs.force_rebuild
         with:
           path: |
             hostdir/repocache-x86_64
@@ -123,7 +162,7 @@ jobs:
             hostdir/cargo/git/db
           key: downloads-x86_64-${{ matrix.group }}-${{ needs.prepare.outputs.epoch }}
       - name: Build packages with xbps-uchroot
-        if: '!steps.binary.outputs.cache-matched-key'
+        if: steps.builder.outputs.uid
         run: |
           docker run --rm --cap-add=SYS_ADMIN --security-opt seccomp=unconfined \
             --security-opt apparmor=unconfined \
@@ -136,7 +175,7 @@ jobs:
       - name: Summarize package
         if: always()
         env:
-          SOURCE: ${{ steps.binary.outputs.cache-matched-key && 'cached' || 'built' }}
+          SOURCE: ${{ env.LOCAL == 'yes' && 'local' || steps.binary.outputs.cache-matched-key && 'cached' || 'built' }}
           STATUS: ${{ job.status }}
           START: ${{ steps.start.outputs.time }}
         run: |
@@ -215,6 +254,8 @@ jobs:
 
   deploy:
     needs: sign
+    outputs:
+      published: ${{ steps.current.outputs.publish }}
     runs-on: ubuntu-24.04
     permissions:
       pages: write
@@ -238,3 +279,23 @@ jobs:
         if: steps.current.outputs.publish == 'yes'
         id: deployment
         uses: actions/deploy-pages@v4
+
+  cleanup:
+    needs: [imports, deploy]
+    if: >-
+      always() && !cancelled() &&
+      (github.event.schedule == '47 2 * * *' ||
+       (needs.deploy.result == 'success' && needs.deploy.outputs.published == 'yes' &&
+        needs.imports.outputs.packages != '{}'))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Remove published or expired draft assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMPORTED: ${{ needs.imports.outputs.packages || '{}' }}
+        run: python3 .github/xbps/local_builds.py cleanup
