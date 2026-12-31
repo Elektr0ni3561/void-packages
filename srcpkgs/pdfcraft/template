@@ -1,0 +1,75 @@
+# Template file for 'pdfcraft'
+pkgname=pdfcraft
+version=0.23.2
+revision=1
+create_wrksrc=yes
+build_wrksrc="pdfcraft-${version}"
+build_style=cargo
+make_build_args="-p pdfcraft -p pdfcraft-cli --bins"
+make_check_args="-p pdfcraft-cli --bin pdfcraft-cli"
+hostmakedepends="pkg-config"
+makedepends="fontconfig-devel"
+depends="libX11 libXcursor libXi libXrandr libxcb libxkbcommon
+ libxkbcommon-x11 libglvnd vulkan-loader wayland xdg-utils"
+short_desc="PDF viewer and editor with a command-line interface"
+maintainer="Elektr0ni3561 <shokoladka3561@gmail.com>"
+license="MIT OR Apache-2.0"
+homepage="https://github.com/storytold/pdfcraft"
+changelog="https://github.com/storytold/pdfcraft/releases"
+_i18n_rev=866aff71dd63d8369eb100b9c432b5af1400c22a
+_fonts_rev=b076417b5880bd4154bd22f00695b1d28c6bea83
+distfiles="https://github.com/storytold/pdfcraft/archive/refs/tags/v${version}.tar.gz
+ https://github.com/storytold/craft-i18n/archive/${_i18n_rev}.tar.gz>craft-i18n-${_i18n_rev}.tar.gz
+ https://github.com/storytold/craft-fonts/archive/${_fonts_rev}.tar.gz>craft-fonts-${_fonts_rev}.tar.gz"
+checksum="d2ddfe2f5329de2fe09cb729a03de80aa3765b89b81c132903b9851c72407541
+ a3b6455fcf158af6eaf8b78ff98ef4b5285ba4b9857d35daa05a1fdc65002ef0
+ 35eadfeb7e4217a933f24b73a3d190b90fed81e6c933266f092c161746c0a9eb"
+
+pre_build() {
+	export CRAFT_I18N_DIR="$PWD/../craft-i18n-${_i18n_rev}"
+	export CRAFT_I18N_REQUIRED=1
+	export CRAFT_FONTS_DIR="$PWD/../craft-fonts-${_fonts_rev}"
+	export CRAFT_FONTS_REQUIRED=1
+}
+
+pre_check() {
+	pre_build
+}
+
+do_install() {
+	local app_id=ai.storyteller.pdfcraft
+	local i18n_dir="../craft-i18n-${_i18n_rev}"
+	local fonts_dir="../craft-fonts-${_fonts_rev}"
+	local font_license font_dir
+
+	vbin "target/$RUST_TARGET/release/pdfcraft"
+	vbin "target/$RUST_TARGET/release/pdfcraft-cli"
+	vinstall "packaging/linux/$app_id.desktop" 644 usr/share/applications
+	vinstall "packaging/linux/$app_id.mime.xml" 644 usr/share/mime/packages \
+		"$app_id.xml"
+	sed -e "s/@VERSION@/$version/g" -e 's/@DATE@/2026-12-02/g' \
+		"packaging/linux/$app_id.metainfo.xml.in" > "$app_id.metainfo.xml"
+	vinstall "$app_id.metainfo.xml" 644 usr/share/metainfo
+	vmkdir usr/share/icons
+	vcopy assets/app-icon/hicolor usr/share/icons
+
+	vdoc docs/cli-batch.md
+	vdoc docs/mcp.md
+	vlicense LICENSE-MIT
+	vlicense LICENSE-APACHE
+	vlicense NOTICE
+	vlicense ATTRIBUTION.md
+	vcopy licenses usr/share/licenses/pdfcraft
+	vlicense assets/app-icon/LICENSE.txt LICENSE-app-icon.txt
+	vlicense assets/app-icon/LICENSE-document.txt
+	vlicense assets/icons/LICENSE-lucide.txt
+	vlicense assets/icons/LICENSE-freehand-highlighter.txt
+	vlicense "$i18n_dir/LICENSE-MIT" LICENSE-craft-i18n-MIT
+	vlicense "$i18n_dir/LICENSE-APACHE" LICENSE-craft-i18n-APACHE
+	vlicense "$i18n_dir/ATTRIBUTION.md" ATTRIBUTION-craft-i18n.md
+	vlicense "$fonts_dir/ATTRIBUTION.md" ATTRIBUTION-craft-fonts.md
+	for font_license in "$fonts_dir"/fonts/*/OFL.txt; do
+		font_dir=${font_license%/OFL.txt}
+		vlicense "$font_license" "OFL-${font_dir##*/}.txt"
+	done
+}
