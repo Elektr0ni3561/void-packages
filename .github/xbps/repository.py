@@ -35,18 +35,23 @@ def git(*args):
     return subprocess.check_output(["git", *args])
 
 
+def build_inputs(files):
+    # Each listed application builds independently. Conservatively invalidate
+    # all applications if a potential dependency outside the list changes.
+    shared = hashlib.sha256(git("ls-tree", "HEAD", "common", "etc", "xbps-src"))
+    for entry in git("ls-tree", "HEAD:srcpkgs").splitlines():
+        if entry.split(b"\t", 1)[1].decode() not in files:
+            shared.update(entry)
+    return shared
+
+
 def plan(files):
     selected = os.getenv("PACKAGE", "")
     if selected and selected not in files:
         raise SystemExit(f"Unknown package: {selected}")
     publish = os.getenv("PUBLISH") == "true"
-    # Each listed application builds independently. Conservatively invalidate
-    # all applications if a potential dependency outside the list changes.
-    shared = hashlib.sha256(git("ls-tree", "HEAD", "common", "etc", "xbps-src",
-                               ".github/xbps", ".github/workflows/void-repo.yml"))
-    for entry in git("ls-tree", "HEAD:srcpkgs").splitlines():
-        if entry.split(b"\t", 1)[1].decode() not in files:
-            shared.update(entry)
+    shared = build_inputs(files)
+    shared.update(git("ls-tree", "HEAD", ".github/xbps", ".github/workflows/void-repo.yml"))
     matrix = []
     for name, filename in files.items():
         if selected and name != selected and not publish:

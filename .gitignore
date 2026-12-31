@@ -19,6 +19,8 @@
 !/etc
 !/srcpkgs
 !/xbps-src
+!/xbps-upload
+.github/xbps/__pycache__/
 etc/conf
 etc/conf.*
 etc/virtual
