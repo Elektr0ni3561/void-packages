@@ -1,0 +1,79 @@
+# Template file for 'photocraft'
+pkgname=photocraft
+version=0.24.6
+revision=1
+create_wrksrc=yes
+build_wrksrc="photocraft-${version}"
+build_style=cargo
+configure_args="--features heif"
+make_build_args="-p photocraft -p photocraft-cli --bins"
+make_check_args="-p photocraft-cli --lib --bins"
+hostmakedepends="pkg-config"
+makedepends="fontconfig-devel"
+depends="libX11 libXcursor libXi libxcb libxkbcommon libxkbcommon-x11
+ libglvnd vulkan-loader wayland xdg-utils"
+short_desc="Photo and layered image editor"
+maintainer="Elektr0ni3561 <shokoladka3561@gmail.com>"
+license="MIT OR Apache-2.0"
+homepage="https://github.com/storytold/photocraft"
+changelog="https://github.com/storytold/photocraft/releases"
+_i18n_rev=e56d26244bbac099bfd42e23fb12f78a4be418a7
+distfiles="https://github.com/storytold/photocraft/archive/refs/tags/v${version}.tar.gz
+ https://github.com/storytold/craft-i18n/archive/${_i18n_rev}.tar.gz>craft-i18n-${_i18n_rev}.tar.gz"
+checksum="d07697ebbc992b8a2bb6dc7d02c5e58aa898812ceef686131c1ecb1db519c34d
+ 5f02e8f1380ab5a6ced4b61c04509d9cccfcdfe5805edcb16b23992d90769814"
+
+pre_build() {
+	export CRAFT_I18N_DIR="$PWD/../craft-i18n-${_i18n_rev}"
+	export CRAFT_I18N_REQUIRED=1
+}
+
+post_build() {
+	if [ -z "$CROSS_BUILD" ]; then
+		cargo auditable build --release --locked \
+			--target "$RUST_TARGET" -p photocraft-cli --features heif \
+			--example man-and-completions
+		"target/$RUST_TARGET/release/examples/man-and-completions" cli-docs
+	fi
+}
+
+do_install() {
+	local app_id=ai.storyteller.photocraft
+	local i18n_dir="../craft-i18n-${_i18n_rev}"
+	local manpage license_file
+
+	vbin "target/$RUST_TARGET/release/photocraft"
+	vbin "target/$RUST_TARGET/release/photocraft-cli"
+
+	vinstall "packaging/linux/$app_id.desktop" 644 usr/share/applications
+	vinstall "packaging/linux/$app_id.mime.xml" 644 usr/share/mime/packages "$app_id.xml"
+	sed -e "s/@VERSION@/$version/g" -e 's/@DATE@/2026-12-10/g' \
+		"packaging/linux/$app_id.metainfo.xml.in" > "$app_id.metainfo.xml"
+	vinstall "$app_id.metainfo.xml" 644 usr/share/metainfo
+	vmkdir usr/share/icons
+	vcopy assets/app-icon/hicolor usr/share/icons
+
+	if [ -z "$CROSS_BUILD" ]; then
+		for manpage in cli-docs/*.1; do
+			vman "$manpage"
+		done
+		vcompletion cli-docs/photocraft-cli.bash bash photocraft-cli
+		vcompletion cli-docs/photocraft-cli.fish fish photocraft-cli
+		vcompletion cli-docs/_photocraft-cli zsh photocraft-cli
+	fi
+
+	vlicense LICENSE-MIT
+	vlicense LICENSE-APACHE
+	vlicense NOTICE
+	vlicense ATTRIBUTION.md
+	vlicense assets/app-icon/LICENSE.txt LICENSE-app-icon.txt
+	vlicense assets/dict/LICENSE-SCOWL.txt
+	vlicense crates/ui-egui/src/LICENSE-solarized.txt
+	vlicense crates/algo/data/LICENSE-libfacedetection.txt
+	vlicense "$i18n_dir/LICENSE-MIT" LICENSE-craft-i18n-MIT
+	vlicense "$i18n_dir/LICENSE-APACHE" LICENSE-craft-i18n-APACHE
+	vlicense "$i18n_dir/ATTRIBUTION.md" ATTRIBUTION-craft-i18n.md
+	for license_file in assets/fonts/OFL-*.txt assets/icons/LICENSE-*.txt; do
+		vlicense "$license_file"
+	done
+}
