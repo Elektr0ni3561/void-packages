@@ -1,5 +1,15 @@
-# По одному имени каталога из srcpkgs на строку.
-# my-app
-# my-library
+# Binary packages
 happ-bin
 opencode-bin
+
+# ComfyUI
+comfyui-cli
+comfyui-desktop
+
+# Craft applications
+deckcraft
+gridcraft
+pdfcraft
+photocraft
+vectorcraft
+wordcraft
