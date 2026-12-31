@@ -1,6 +1,7 @@
 # Agent guide for void-packages
 
-This repository is the XBPS source package collection for Void Linux. Each
+This fork adds application packages and a signed x86_64 glibc repository on
+GitHub Pages to the Void Linux XBPS source package collection. Each
 source package is a Bash script called `template` placed in
 `srcpkgs/<pkgname>/`, plus optional support files: `patches/`, `files/`,
 `update`, `INSTALL`, `REMOVE`, and `*.INSTALL`/`*.REMOVE` scripts for
@@ -10,22 +11,52 @@ subpackages.
   layout.
 - `Manual.md` is the authoritative reference for template variables,
   functions, phases, subpackages, triggers, and service/account conventions.
-- `CONTRIBUTING.md` defines the contribution process, commit message
-  formats, and testing requirements.
+- `CONTRIBUTING.md` defines the upstream contribution process and testing
+  requirements. Use the fork rules below for local development.
 
 When the documentation and the code disagree, trust the code and `xbps-src`.
 For example, `README.md` still mentions xbps `>= 0.56`, while `xbps-src`
 requires xbps `>= 0.60`.
 
-## Workspace state
+## Git workflow and AI agent rules
+
+- Write documentation in English. Create documentation in another language
+  only on explicit request. Use English for commit messages, code comments,
+  workflow names and CI output. Reply in the user's language.
+- Inspect the working tree and preserve unrelated changes. Work on a
+  descriptive branch. Use `master` for integration.
+- Each application has a permanent `packages/<pkgname>` branch. Check local
+  and remote branches first. Track the existing branch when available; create
+  it from current `master` for a new application. Return to this branch for
+  every fix, update or removal. Merge `master` into it when needed.
+- Integrate application branches with `git merge --no-ff`, directly into
+  `master` or through a shared integration branch. Preserve ancestry. Keep
+  the application branch locally and on GitHub after merging, including
+  after removal. Never squash these merges or automatically delete branches.
+- Use task branches such as `ci/optimize-void-repo` or `docs/update-agents`
+  for infrastructure and documentation. Check `.github/xbps/packages.txt`
+  whenever adding, renaming or removing an application.
+- Create local commits without asking, one per completed logical task.
+  Keep changes to different packages separate. Avoid empty, incidental and
+  unrelated commits. Follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)
+  for all new fork commits, including merges. Use `type(scope): description`,
+  e.g. `fix(happ-bin): ship upstream terms`, `ci(xbps): cache downloads`,
+  `feat(deckcraft): merge application branch`. Explain removals in the body.
+- Push only with permission or when the user explicitly designates the
+  current task as automatic. An explicit prohibition always overrides
+  automatic mode until lifted. A local commit grants no push permission.
+  Require separate authorization to force-push, rewrite published history,
+  delete branches, open pull requests or manually publish a repository.
+
+## Local development
 
 Run all `xbps-src` commands from the repository root. Useful targets and
 flags:
 
 - `./xbps-src pkg <pkgname>` builds a package and its dependencies.
-- `./xbps-src -Q pkg <pkgname>` builds and runs the check phase.
-- `./xbps-src -K pkg <pkgname>` builds with full check coverage including
-  dependencies.
+- `./xbps-src -Q pkg <pkgname>` enables checks for the target package.
+- `./xbps-src -K pkg <pkgname>` enables longer checks and checks for built
+  dependencies. Templates can disable checks with a documented reason.
 - `./xbps-src -a armv6l pkg <pkgname>` cross-builds (recommended initial
   cross target).
 - `./xbps-src update-check <pkgname>` checks for newer upstream versions.
@@ -35,7 +66,10 @@ flags:
 A `masterdir-<arch>` is created and bootstrapped automatically on first
 build. Do not run `./xbps-src bootstrap` just to build packages; the source
 bootstrap is slow and intended only for bootstrapping new systems. `xbps-src`
-refuses to run as root. `hostdir/binpkgs` is the local binary repository.
+refuses to run as root. `hostdir/binpkgs` is the local binary repository
+on `master`. Other named branches use `hostdir/binpkgs/<branch>` by
+default; `-r <repo>` overrides this. Use separate masterdirs for concurrent
+builds. `zap` destroys the build environment.
 
 ## Formatting
 
@@ -62,8 +96,8 @@ refuses to run as root. `hostdir/binpkgs` is the local binary repository.
   `BSD`, `ISC`, `X11`, and custom licenses require the license file to be
   shipped.
 - `homepage`.
-- `distfiles` (full URLs, `>filename` overrides the saved name) and
-  `checksum` (sha256 digests in the same order as `distfiles`).
+- For downloaded sources, `distfiles` (full URLs, `>filename` overrides the
+  saved name) and `checksum` (SHA-256 digests in the same order).
 - `build_style` when a supported style applies; otherwise define
   `do_install()` (at minimum) and any needed `do_*` phases.
 
@@ -91,13 +125,16 @@ The build phases are `setup`, `fetch`, `extract`, `patch`, `configure`,
 `build`, `check`, `install`, `pkg`, and `clean`. Functions defined in the
 template override the ones provided by the build style. Overriding
 `do_configure()` for GNU configure still requires passing `${configure_args}`
-or `--prefix=/usr` as appropriate. Define `do_fetch()`/`do_extract()` only
-when there is no `distfiles` to handle.
+or `--prefix=/usr` as appropriate. Prefer the standard fetch and extraction
+hooks. For nonstandard archives use `skip_extraction`, `build_style=fetch`
+with `post_extract()`, or a custom `do_extract()` as appropriate. Keep
+checksums for downloaded inputs. See `common/build-style/fetch.sh`.
 
 Available styles live in `common/build-style/` (for example, `cargo`,
 `cmake`, `configure`, `fetch`, `gnu-configure`, `gnu-makefile`, `go`, `meson`,
 `python3-module`, `python3-pep517`, `qmake`, `zig-build`). The templates'
-`hostmakedepends` must provide what a style requires.
+`hostmakedepends` must cover tools missing from the style's automatic
+dependencies and the base build environment.
 
 Build options: declare with `build_options`, `build_options_default`, and
 `desc_option_<option>`; use the `vopt_*` helpers to wire options into
@@ -110,9 +147,8 @@ dashes in package names with underscores.
 - Libraries: the package is split into `<name>` and `<name>-devel`; a library
   subpackage of an application is prefixed with `lib`.
 - Language modules: `<language>-<name>`; language bindings: `<name>-<language>`.
-- Each additional binary package is a `foo_package()` function in the
-  template and `srcpkgs/<pkgname>` includes symlinks to the subpackage
-  template so dependencies can find it.
+- Define each subpackage in a `foo_package()` function in the main
+  template. Create `srcpkgs/foo` as a symlink to the main package directory.
 - Development packages take headers, static archives, `.so` symlinks,
   pkg-config/CMake metadata, and API docs. Split large architecture-
   independent data into `-data` and documentation into `-doc` when sensible.
@@ -145,8 +181,9 @@ dashes in package names with underscores.
 
 ## Update workflow
 
-- Update `version` and regenerate `checksum`; `revision` resets to `1` for
-  upstream version changes and only increments for template changes.
+- Update `version` and regenerate `checksum`; reset `revision` to `1` for
+  upstream version changes. Increment it for changes to package contents or
+  runtime metadata at the same version, including patches and files.
 - `xgensum -i <pkgname>` regenerates checksums (in `xtools`).
 - Customize upstream version detection via an `update` file (`site`,
   `pattern`, `ignore`, `version`, `disabled`, etc.) next to the template.
@@ -168,17 +205,117 @@ dashes in package names with underscores.
 - `./xbps-src update-check <pkgname>` should agree with the submitted
   version or the divergence should be intentional.
 
-## Git and contributions
+## GitHub Actions
 
-- Work on a descriptive branch, never `master`; keep the fork rebased on
-  upstream.
-- One commit per package (all its subpackages included). Commit formats:
+The fork's `.github/workflows/void-repo.yml` publishes the binary repository.
+Keep upstream workflows separate:
+
+- `build.yaml` lints and builds changes under `srcpkgs/` for pull requests
+  and pushes to `ci-**` branches. `ci/name` does not match `ci-**`.
+- `container.yaml` maintains upstream glibc and musl buildroot images on
+  a monthly schedule, manual runs and changes to `common/container/`.
+- `cycles.yaml` checks dependency cycles daily or on dispatch.
+- `stale.yaml` manages inactive issues and pull requests daily or on dispatch.
+
+### Package selection and triggers
+
+`master` must be the default branch. Pushes touching `srcpkgs/`, `common/`,
+`etc/`, `xbps-src`, `.github/xbps/` or the repository workflow trigger a
+publishing run. A monthly rebuild runs at 03:17 UTC on the first day.
+Only the default branch runs the jobs. New runs supersede older runs in the
+same concurrency group; manual test runs have their own group.
+
+Use **Actions → Void binary repository → Run workflow** on `master`:
+
+- The default manual run builds and validates the whole list without signing.
+- `package` forces one listed application to rebuild. With `publish` off,
+  only that package runs. With `publish` on, the other packages are restored
+  or built so publication always contains the complete list.
+- `force_rebuild` bypasses package, download and Docker layer reuse for the
+  selected build jobs. The resulting binaries can be reused by later runs.
+- `publish` authorizes signing and deployment for that manual run. A push
+  to the watched paths on `master` can also publish automatically.
+
+List one independent main package directory per line in
+`.github/xbps/packages.txt`. Blank lines and `#` comments are allowed.
+Use literal `pkgname`, `version` and `revision` fields. The workflow exports
+only the matching main `.x86_64.xbps` from the regular or nonfree repository.
+Debug files, incidental dependencies, subpackages and old versions are
+excluded. Extend selection, dependency ordering and artifact validation
+before adding packages that require other local outputs. Review redistribution
+terms for every package; restricted builds are disabled by default.
+
+### Build environment and caches
+
+`prepare` tests `.github/xbps/repository.py` and generates a matrix from
+the checked-out commit. `build` runs up to three jobs in parallel on separate
+Ubuntu runners. Each binary cache miss uses Buildx and `.github/xbps/Dockerfile`
+to prepare a Void glibc image. `builder` uses the runner UID, the `xbuilder`
+group and setuid `xbps-uchroot`. `.github/xbps/build.sh` uses `etc/conf.ci`
+and `-r actions` for a fresh binary bootstrap and package build.
+
+- Binary cache keys include architecture, UTC month, application name,
+  its complete Git tree, shared build inputs and potential dependencies
+  outside the list. A change to another listed application alone leaves
+  independent applications reusable. A run-specific suffix lets forced
+  rebuilds supersede immutable entries. Restore only within the same prefix.
+- Docker layers use BuildKit's `gha` backend and a monthly refresh argument.
+  `VOID_IMAGE` uses a floating tag; pin a reviewed digest when required.
+  Remote mirror changes alone do not change a binary key. Force a rebuild
+  for urgent toolchain, ABI or security updates.
+- `hostdir/sources` is cached per application and template. XBPS downloads
+  in `hostdir/repocache-x86_64` and Cargo registry archives, index and Git
+  databases in `hostdir/cargo` are shared by build group and month.
+  A cache miss or eviction must allow a clean build. Never cache `masterdir`,
+  the entire `hostdir/binpkgs`, signing keys or signed repository data.
+
+### Signing and deployment
+
+`collect` compares the downloaded artifacts against the manifest and checks
+the Pages size budget. A separate `sign` runner has no checkout and receives
+`XBPS_PRIVATE_KEY` only from the `xbps-signing` environment. Keep the
+dedicated unencrypted RSA PEM key backed up offline. Never print it, include
+it in Git, use a personal SSH key or expose it to build jobs. The signing
+container receives the key on stdin with networking disabled. It creates
+the index, checks for staged data, signs the index and packages, and the job
+generates `SHA256SUMS` and a landing page. Keep the signed site below 1 GB.
+
+Protect `master` and restrict both `xbps-signing` and `github-pages` to that
+branch. Use trusted templates on disposable runners: the build container
+requires `SYS_ADMIN` and relaxed seccomp/AppArmor profiles. Select GitHub
+Actions as the Pages source. `deploy` checks the current branch head before
+replacing the site. Failed builds or signing leave the previous publication
+in place. Removed packages disappear on the next successful publication.
+
+### Validation and troubleshooting
+
+- Run `python3 .github/xbps/test_repository.py`, `actionlint
+  .github/workflows/void-repo.yml`, `hadolint .github/xbps/Dockerfile`,
+  `bash -n .github/xbps/build.sh` and `shellcheck .github/xbps/build.sh`.
+  `python3 .github/xbps/repository.py plan` reads Git objects from `HEAD`;
+  validate committed inputs before relying on its cache keys.
+- Inspect the job summary for versions, sizes, cache reuse and timings.
+  Check UID, group, setuid permissions and container capabilities on
+  bootstrap errors. Use a manual clean build to investigate stale caches.
+- Verify the signing fingerprint from the signing job through a trusted
+  channel before accepting it during `xbps-install -S`. Configure clients
+  with `repository=https://OWNER.github.io/FORK` in an `/etc/xbps.d/` file
+  or use the actual deployment URL. Inspect `xbps-query -L` and
+  `xbps-query -R -p repository <pkgname>` for repository precedence.
+  Allow Pages caches to expire before retrying an index mismatch. Never
+  bypass signature verification.
+
+## Upstream contributions
+
+For submissions to Void Linux, prepare a separate upstream-facing branch
+following `CONTRIBUTING.md`. Keep the fork's permanent branch history intact.
+
+- One commit per package (all its subpackages included). Upstream formats:
   - New package: `New package: <pkgname>-<version>`
   - Update: `<pkgname>: update to <version>.`
   - Other template change: `<pkgname>: <reason>`
   - Removal: `<pkgname>: remove package` with the reason in the body
   - Other file: `<filename>: <reason>`
 - Each dependent revbump on a SONAME bump is its own commit.
-- Do not commit, amend, push, or open pull requests unless explicitly asked.
 - If CI is skipped `[ci skip]` is used, expand local native and cross builds
   to glibc/musl, 64-bit and 32-bit, and report results in the pull request.
