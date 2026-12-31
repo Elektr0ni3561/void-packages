@@ -1,0 +1,19 @@
+--- a/comfy-cli-1.23.0/comfy_cli/hashing.py
++++ b/comfy-cli-1.23.0/comfy_cli/hashing.py
+@@ -1,6 +1,2 @@
+ from pathlib import Path
+-from typing import Final
+-
+-from blake3 import blake3
+-
+-_CHUNK_SIZE: Final = 1024 * 1024
++from subprocess import check_output
+@@ -9,6 +5,4 @@
+ def blake3_file(path: Path) -> str:
+-    h = blake3()
+     with path.open("rb") as f:
+-        for chunk in iter(lambda: f.read(_CHUNK_SIZE), b""):
+-            h.update(chunk)
+-    return f"blake3:{h.hexdigest()}"
++        digest = check_output(["/usr/bin/b3sum", "--no-names"], stdin=f, text=True)
++    return f"blake3:{digest.strip()}"
