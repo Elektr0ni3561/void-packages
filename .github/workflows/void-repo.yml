@@ -266,6 +266,7 @@ jobs:
     permissions:
       contents: write
     environment:
+      # Retain the existing deployment protections independently of the Pages site.
       name: github-pages
       url: ${{ steps.release.outputs.url }}
     concurrency:

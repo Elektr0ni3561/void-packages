@@ -337,6 +337,12 @@ and `-r actions` for a fresh binary bootstrap and package build.
 
 ### Signing and deployment
 
+Publish binary packages, repository indexes and signatures together in
+GitHub Releases. Do not use GitHub Pages for XBPS distribution or re-enable
+the old site: the complete repository already exceeds the Pages site limit.
+Keep the old URL in migration instructions only. Correct release titles and
+notes in place, preserving the tag, assets and signing key.
+
 `collect` compares the downloaded artifacts against the manifest. Each
 release asset must be smaller than 2 GiB. A separate `sign` runner has no
 checkout and receives
@@ -348,8 +354,9 @@ the index, checks for staged data, signs the index and packages, and the job
 generates `SHA256SUMS` and checks each `.xbps.sig2` signature file exists.
 
 Protect `master` and restrict `xbps-signing` and the existing deployment
-environment `github-pages` to that branch. Keep the environment name to
-preserve its protection rules. Use trusted templates on disposable runners:
+environment `github-pages` to that branch. This environment only controls
+deployment permissions. Keep its protection rules when disabling the Pages
+site. Use trusted templates on disposable runners:
 the build container requires `SYS_ADMIN` and relaxed seccomp/AppArmor profiles.
 
 `deploy` uses `contents: write` to create a draft named by tag
@@ -357,7 +364,7 @@ the build container requires `SYS_ADMIN` and relaxed seccomp/AppArmor profiles.
 the uploaded names and sizes and rechecks the branch head before marking
 the release latest. Failed or superseded runs can leave unpublished drafts.
 Keep `local-builds` private and reserve the latest release for XBPS. Previous
-releases remain available by tag. The old Pages site no longer updates.
+releases remain available by tag.
 
 ### Validation and troubleshooting
 

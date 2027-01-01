@@ -17,7 +17,8 @@ repository=https://github.com/Elektr0ni3561/void-packages/releases/latest/downlo
 ```
 
 **Migrating from GitHub Pages?** Replace the old
-`https://elektr0ni3561.github.io/void-packages` entry. Keep your official Void
+`https://elektr0ni3561.github.io/void-packages` entry. GitHub Releases is the
+only supported distribution channel for this binary repository. Keep your official Void
 repositories and installed packages. The release URL follows the latest
 published snapshot automatically.
 
