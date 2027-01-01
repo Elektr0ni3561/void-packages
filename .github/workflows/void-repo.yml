@@ -22,7 +22,7 @@ on:
         type: boolean
         default: false
       publish:
-        description: Sign and publish the complete repository
+        description: Sign and publish the complete XBPS repository to GitHub Releases
         type: boolean
         default: false
 
@@ -294,9 +294,26 @@ jobs:
           test -s x86_64-repodata
           tag="xbps-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
           repo="$GITHUB_SERVER_URL/$GH_REPO/releases/latest/download"
+          {
+            echo 'Signed XBPS packages for Void Linux **x86_64 (glibc)**.'
+            echo
+            echo "Add this line to \`/etc/xbps.d/00-personal.conf\`, replacing any old GitHub Pages entry:"
+            echo
+            echo '```ini'
+            echo "repository=$repo"
+            echo '```'
+            echo
+            echo "See the [installation guide]($GITHUB_SERVER_URL/$GH_REPO/blob/$GITHUB_SHA/README.md#install-packages-from-github-releases) for signing key verification and updates."
+            echo
+            echo '### Packages in this snapshot'
+            echo
+            for file in *.xbps; do echo "- \`${file%.x86_64.xbps}\`"; done
+            echo
+            echo "Source: [$GITHUB_SHA]($GITHUB_SERVER_URL/$GH_REPO/commit/$GITHUB_SHA)"
+          } > ../release.md
           gh release create "$tag" --target "$GITHUB_SHA" --draft \
-            --title "Void Linux x86_64 ($GITHUB_SHA)" \
-            --notes "XBPS configuration: \`repository=$repo\`" ./*
+            --title "Void Linux XBPS · x86_64 glibc · $(date -u +%F) · ${GITHUB_SHA:0:7}" \
+            --notes-file ../release.md ./*
           gh release view "$tag" --json assets --jq '.assets[] | [.name, .size] | @tsv' > ../assets
           find . -maxdepth 1 -type f -printf '%f\t%s\n' > ../expected
           diff -u <(sort ../expected) <(sort ../assets)
