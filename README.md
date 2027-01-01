@@ -1,3 +1,62 @@
+# Void Linux packages by Elektr0ni3561
+
+This independent fork of [void-linux/void-packages](https://github.com/void-linux/void-packages)
+maintains additional applications for Void Linux. The
+[latest GitHub Release](https://github.com/Elektr0ni3561/void-packages/releases/latest)
+is a signed XBPS repository for **x86_64 with glibc**. It supplements the
+official Void repositories. Other architectures and musl are unsupported
+by this binary repository.
+
+## Install packages from GitHub Releases
+
+Check that `xbps-uhelper arch` prints `x86_64`. If you trust this repository,
+add the following line to `/etc/xbps.d/00-personal.conf` as root:
+
+```ini
+repository=https://github.com/Elektr0ni3561/void-packages/releases/latest/download
+```
+
+**Migrating from GitHub Pages?** Replace the old
+`https://elektr0ni3561.github.io/void-packages` entry. Keep your official Void
+repositories and installed packages. The release URL follows the latest
+published snapshot automatically.
+
+```sh
+sudo xbps-install -S
+xbps-query -vL
+xbps-query -R -p repository opencode-bin
+sudo xbps-install opencode-bin
+```
+
+Before accepting a new signing key, verify the fingerprint against a trusted
+source. The current RSA signing key for `Elektr0ni3561/void-packages` has
+fingerprint `51:cc:6d:b6:6e:03:60:e1:3a:83:2b:36:97:54:04:a3`.
+Use `sudo xbps-install -Su` for normal system updates. To stop receiving
+updates from this repository, remove its configuration line and sync again.
+
+## Applications
+
+| XBPS package | Purpose |
+| --- | --- |
+| `comfyui-cli` | Install and manage ComfyUI from the terminal |
+| `comfyui-desktop` | Run ComfyUI as a desktop application |
+| `deckcraft` | Create presentations |
+| `gridcraft` | Edit spreadsheets |
+| `happ-bin` | Manage xray-core connections with a graphical TUN/VPN client |
+| `opencode-bin` | Use an AI coding agent in the terminal |
+| `pdfcraft` | View and edit PDF documents |
+| `photocraft` | Edit photos and layered images |
+| `vectorcraft` | Create and edit vector graphics |
+| `wordcraft` | Write and edit documents |
+
+The [package list](.github/xbps/packages.txt) selects the applications to
+publish. The [repository workflow](.github/workflows/void-repo.yml) checks
+for signed local builds, reuses cached packages and builds missing packages
+in isolated Void environments. It signs the complete repository and publishes
+the index, packages, signatures and `SHA256SUMS` together. See the
+[maintainer guide](AGENTS.md#github-actions) for build, upload and release
+instructions. The rest of this README covers the source collection.
+
 ## The XBPS source packages collection
 
 This repository contains the XBPS source packages collection to build binary packages
@@ -35,7 +94,7 @@ See [Contributing](./CONTRIBUTING.md) for a general overview of how to contribut
 ### Requirements
 
 - GNU bash
-- xbps >= 0.56
+- xbps >= 0.60
 - git(1) - unless configured to not, see etc/defaults.conf
 - common POSIX utilities included by default in almost all UNIX systems
 - curl(1) - required by `xbps-src update-check`
@@ -59,7 +118,7 @@ methods.
 Clone the `void-packages` git repository:
 
 ```
-$ git clone https://github.com/void-linux/void-packages.git
+$ git clone https://github.com/Elektr0ni3561/void-packages.git
 $ cd void-packages
 ```
 
@@ -455,7 +514,7 @@ try other [chroot methods](#chroot-methods).
 
 Clone the `void-packages` git repository:
 
-    $ git clone https://github.com/void-linux/void-packages.git
+    $ git clone https://github.com/Elektr0ni3561/void-packages.git
 
 and `xbps-src` should be fully functional; optionally, start the `bootstrap` process, i.e:
 

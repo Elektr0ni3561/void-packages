@@ -15,8 +15,8 @@ subpackages.
   requirements. Use the fork rules below for local development.
 
 When the documentation and the code disagree, trust the code and `xbps-src`.
-For example, `README.md` still mentions xbps `>= 0.56`, while `xbps-src`
-requires xbps `>= 0.60`.
+Check `XBPS_VERSION_REQ` in `xbps-src` when updating the minimum XBPS
+version in `README.md`.
 
 ## Git workflow and AI agent rules
 
@@ -36,6 +36,7 @@ requires xbps `>= 0.60`.
 - Use task branches such as `ci/optimize-void-repo` or `docs/update-agents`
   for infrastructure and documentation. Check `.github/xbps/packages.txt`
   whenever adding, renaming or removing an application.
+  Update the application table in `README.md` in the same change.
 - Create local commits without asking, one per completed logical task.
   Keep changes to different packages separate. Avoid empty, incidental and
   unrelated commits. Follow [Conventional Commits 1.0.0](https://www.conventionalcommits.org/en/v1.0.0/)
